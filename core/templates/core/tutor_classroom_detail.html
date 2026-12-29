@@ -485,14 +485,45 @@
 
     <div class="classroom-actions">
 
-      <a
-        href="{% url 'tutor_classroom_session_create' classroom.pk %}"
-        class="btn btn-primary"
-      >
-        + Post Session
-      </a>
+  {% if classroom.status != 'completed' %}
+    <a
+      href="{% url 'tutor_classroom_session_create' classroom.pk %}"
+      class="btn btn-primary"
+    >
+      + Post Session
+    </a>
+  {% endif %}
 
-    </div>
+  {% if classroom.status == 'active' %}
+    <form method="post" action="{% url 'tutor_classroom_set_status' classroom.pk %}" style="display:inline;">
+      {% csrf_token %}
+      <input type="hidden" name="status" value="paused">
+      <button type="submit" class="btn btn-secondary">Pause</button>
+    </form>
+  {% elif classroom.status == 'paused' %}
+    <form method="post" action="{% url 'tutor_classroom_set_status' classroom.pk %}" style="display:inline;">
+      {% csrf_token %}
+      <input type="hidden" name="status" value="active">
+      <button type="submit" class="btn btn-secondary">Resume</button>
+    </form>
+  {% endif %}
+
+  {% if classroom.status != 'completed' %}
+    <form method="post" action="{% url 'tutor_classroom_set_status' classroom.pk %}" style="display:inline;"
+          onsubmit="return confirm('Mark {{ classroom.name|escapejs }} as completed? It will move to the Completed tab. You can reactivate it later.');">
+      {% csrf_token %}
+      <input type="hidden" name="status" value="completed">
+      <button type="submit" class="btn btn-secondary">✓ Mark Completed</button>
+    </form>
+  {% else %}
+    <form method="post" action="{% url 'tutor_classroom_set_status' classroom.pk %}" style="display:inline;">
+      {% csrf_token %}
+      <input type="hidden" name="status" value="active">
+      <button type="submit" class="btn btn-primary">Reactivate</button>
+    </form>
+  {% endif %}
+
+</div>
 
   </div>
 

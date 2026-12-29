@@ -44,7 +44,7 @@ urlpatterns = [
 
 
     path('tutor/change-password/', views.tutor_change_password, name='tutor_change_password'),
-
+    path('tutor/classrooms/<int:pk>/status/', views.tutor_classroom_set_status, name='tutor_classroom_set_status'),
 
     # Timetable
     path('tutor/timetable/',                   views.tutor_timetable,        name='tutor_timetable'),
@@ -64,6 +64,8 @@ urlpatterns = [
     # ── Admin ─────────────────────────────────────────────────────────────────
     path('admin-panel/dashboard/', views.admin_dashboard, name='admin_dashboard'),
     path('admin-panel/students/<int:pk>/report/', views.admin_student_report, name='admin_student_report'),
+    path('kids/classrooms/create/', views.admin_kid_classroom_create, name='admin_kid_classroom_create'),
+    path('kids/classrooms/<int:pk>/edit/', views.admin_kid_classroom_edit, name='admin_kid_classroom_edit'),
 
     # Tutors
     path('admin-panel/tutors/',                  views.admin_tutors,        name='admin_tutors'),
@@ -179,4 +181,13 @@ urlpatterns = [
         ),
         name='password_reset_complete',
     ),
+
+
+    path('kids/', views.admin_kids, name='admin_kids'),
+    path('kids/add/', views.admin_kid_create, name='admin_kid_create'),
+    path('kids/<int:pk>/edit/', views.admin_kid_edit, name='admin_kid_edit'),
+
+    path('admin-panel/reports/monthly/', views.admin_reports_monthly, name='admin_reports_monthly'),
+    path('admin-panel/reports/monthly/<int:tutor_pk>/<int:year>/<int:month>/',
+     views.admin_report_month_detail, name='admin_report_month_detail'),
 ]

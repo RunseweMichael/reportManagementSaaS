@@ -22,14 +22,21 @@ def sync_students():
 
     while url:
         resp = requests.get(url, headers=headers, timeout=30)
-        print("STATUS:", resp.status_code)
-        print("BODY:", resp.text[:1000])
         resp.raise_for_status()
         data = resp.json()
         rows = data.get('results', data) if isinstance(data, dict) else data
 
         for row in rows:
             course_obj = row.get('course') or {}
+
+            # NEW: a student counts as certified only when at least one
+            # certificate is approved and not marked obsolete.
+            certificates = row.get('certificates') or []
+            has_certificate = any(
+                c.get('is_approved') and not c.get('is_obsolete')
+                for c in certificates
+            )
+
             defaults = {
                 'name': row.get('name') or row.get('username') or '',
                 'email': row.get('email') or '',
@@ -42,6 +49,7 @@ def sync_students():
                 'active': row.get('is_active', True),
                 'mode': 'online' if (row.get('center') == 'Online') else 'physical',
                 'is_synced': True,
+                'certificate_issued': has_certificate,  # NEW
             }
 
             defaults['last_synced_at'] = timezone.now()
@@ -63,7 +71,7 @@ def sync_students():
             created += was_created
             updated += (not was_created)
 
-            # core/services/student_sync.py — inside the loop, after update_or_create
+            # Link the student to their course (matched by external id)
             course_ext_id = course_obj.get('id')
             if course_ext_id:
                 course = Course.objects.filter(external_id=course_ext_id).first()

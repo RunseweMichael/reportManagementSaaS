@@ -435,6 +435,12 @@
             letter-spacing: .08em;
         }
 
+        .tag-sm.tag-manual {
+           font-size: 12px;
+            color: black;
+            background-color: white;
+        }
+
         .section-title::after {
             content: "";
 
@@ -1139,57 +1145,6 @@
                 <!-- Brand + Report Meta -->
 
                 <div class="top-row">
-
-                    <div class="brand">
-
-                        <div class="brand-logo">
-
-                            <img
-                                src="{% static 'core/images/parach.jpg' %}"
-                                alt="Parach ICT Academy Logo"
-                            >
-
-                        </div>
-
-                        <div>
-
-                            <div class="brand-name">
-                                Parach ICT Academy
-                            </div>
-
-                            <div class="brand-tagline">
-                                Empowering the next generation of tech leaders
-                            </div>
-
-                        </div>
-
-                    </div>
-
-
-                    <div class="report-meta">
-
-                        <div class="report-type">
-                            Student Progress Report
-                        </div>
-
-                        <div class="report-date">
-                            Generated: {{ generated_date }}
-                        </div>
-
-                    </div>
-
-                </div>
-
-
-                <!-- Student -->
-
-                <div class="student-hero">
-
-                    <div class="student-avatar">
-                        {{ student_initial }}
-                    </div>
-
-
                     <div>
 
                         <div class="student-name">
@@ -1221,6 +1176,25 @@
                         </div>
 
                     </div>
+
+
+
+                    <div class="report-meta">
+                        <div class="report-type">
+                            Student Progress Report
+                        </div>
+
+                        <div class="report-date">
+                            Generated: {{ generated_date }}
+                        </div>
+                    </div>
+                </div>
+
+
+                <!-- Student -->
+
+                <div class="student-hero">
+                    
 
                 </div>
 
@@ -1638,7 +1612,7 @@
                  CURRICULUM
             ================================================== -->
 
-            <section class="section">
+            <!-- <section class="section">
 
                 <div class="section-title">
 
@@ -1677,7 +1651,7 @@
 
                                 {% for topic in module.topics %}
 
-                                <span class="tag-sm">
+                                <span class="tag-sm {% if module.is_manual %}tag-manual{% endif %}">
                                     {{ topic }}
                                 </span>
 
@@ -1706,20 +1680,17 @@
 
                 {% endif %}
 
-            </section>
+            </section> -->
 
 
-            <!-- =================================================
-                 SESSION LOG
-            ==================================================
-
+            <!-- Session log -->
             <section class="section">
 
                 <div class="section-title">
 
                     <span class="section-dot"></span>
 
-                    Session Log
+                    Curriculum Coverage
 
                 </div>
 
@@ -1732,9 +1703,7 @@
                         <tr>
                             <th>Date</th>
                             <th>Topic</th>
-                            <th>Classroom</th>
                             <th>Status</th>
-                            <th>Note</th>
                         </tr>
 
                     </thead>
@@ -1753,18 +1722,10 @@
                                 {{ row.topic }}
                             </td>
 
-                            <td style="color:#64748b">
-                                {{ row.classroom }}
-                            </td>
-
                             <td>
                                 <span class="badge badge-{{ row.status_class }}">
                                     {{ row.status }}
                                 </span>
-                            </td>
-
-                            <td style="color:#64748b">
-                                {{ row.note }}
                             </td>
 
                         </tr>
@@ -1785,7 +1746,7 @@
 
             </section>
 
-            -->
+            
 
 
             <!-- =================================================

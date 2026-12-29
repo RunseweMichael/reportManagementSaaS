@@ -21,6 +21,7 @@ class Course(models.Model):
     skills        = models.CharField(max_length=500, blank=True)
     resource_link = models.URLField(max_length=500, blank=True)
     is_synced     = models.BooleanField(default=False)
+    
 
     def __str__(self):
         return self.name
@@ -113,6 +114,7 @@ class Student(models.Model):
     current_week = models.PositiveIntegerField(default=1)
     enrolled_at = models.DateField(auto_now_add=True)
     notes = models.TextField(blank=True)
+    certificate_issued = models.BooleanField(default=False)
 
     # ── new: sync bookkeeping (all nullable/blank so no existing row breaks) ──
     external_id = models.PositiveIntegerField(unique=True, null=True, blank=True, db_index=True)
@@ -133,6 +135,21 @@ class Student(models.Model):
             return 0
         present = self.attendance_set.filter(attendance_status='Present').count()
         return round((present / total) * 100)
+
+
+
+class Kid(Student):
+    guardian_name  = models.CharField(max_length=255, blank=True)
+    guardian_phone = models.CharField(max_length=20, blank=True)
+    added_by       = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='kids_added'
+    )
+    date_added     = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.name} (Kid)"
+
 
 
 class TimetableEntry(models.Model):
@@ -328,3 +345,24 @@ class WeeklyReport(models.Model):
                 topics.append(display)
         self.topics_covered = ', '.join(sorted(set(topics)))
         self.save()
+
+
+
+
+
+
+# New update for the monthly aggregate
+class MonthlyReview(models.Model):
+    tutor          = models.ForeignKey(Tutor, on_delete=models.CASCADE, related_name='monthly_reviews')
+    year           = models.PositiveSmallIntegerField()
+    month          = models.PositiveSmallIntegerField()
+    admin_feedback = models.TextField(blank=True)
+    reviewed_by    = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    reviewed_at    = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ('tutor', 'year', 'month')
+        ordering = ['-year', '-month']
+
+    def __str__(self):
+        return f"{self.tutor.name} – {self.year}-{self.month:02d}"

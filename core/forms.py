@@ -1,7 +1,7 @@
 from django import forms
 from .models import (
     Tutor, Student, Course, Topic, Class, Module,
-    TimetableEntry, Attendance, WeeklyReport, Classroom
+    TimetableEntry, Attendance, WeeklyReport, Classroom, Kid, MonthlyReview
 )
 
 
@@ -389,3 +389,58 @@ class CustomPasswordResetForm(PasswordResetForm):
         )
 
         email.send()
+
+
+
+
+
+
+
+
+from django import forms
+from .models import Kid, Course
+
+KIDS_COURSE_NAMES = ["Coding Classes", "AI & Content"]
+
+
+class KidCreateForm(forms.ModelForm):
+    class Meta:
+        model = Kid
+        fields = ['name', 'email', 'phone', 'mode', 'tutor', 'courses', 'notes']
+        widgets = {'courses': forms.CheckboxSelectMultiple}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['courses'].queryset = Course.objects.filter(name__in=KIDS_COURSE_NAMES)
+
+
+class KidEditForm(forms.ModelForm):
+    class Meta:
+        model = Kid
+        fields = ['name', 'email', 'phone', 'mode', 'tutor', 'courses', 'notes', 'active']
+        widgets = {'courses': forms.CheckboxSelectMultiple}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['courses'].queryset = Course.objects.filter(name__in=KIDS_COURSE_NAMES)
+
+
+
+class KidClassroomForm(ClassroomForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['course'].queryset = Course.objects.filter(name__in=KIDS_COURSE_NAMES)
+
+
+
+
+class MonthlyReviewForm(forms.ModelForm):
+    mark_weeks = forms.BooleanField(
+        required=False, initial=True,
+        label="Also mark this month's submitted weekly reports as reviewed",
+    )
+
+    class Meta:
+        model = MonthlyReview
+        fields = ['admin_feedback']
+        widgets = {'admin_feedback': forms.Textarea(attrs={'rows': 5})}

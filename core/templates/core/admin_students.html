@@ -1,4 +1,5 @@
 {% extends "core/admin_base.html" %}
+{% load tz %}
 
 {% block title %}Students - Parach ICT Academy{% endblock %}
 {% block breadcrumb %}Students{% endblock %}
@@ -210,7 +211,7 @@
 
   .student-name {
     display: block;
-    max-width: 130px;
+    max-width: 250px;
     overflow: hidden;
     color: var(--text);
     font-size: .8rem;
@@ -506,6 +507,12 @@
         <span>Sync Students</span>
       </button>
 
+      {% if last_synced_at %}
+        <div style="font-size:.72rem;color:var(--muted);margin-top:6px;text-align:right;">
+          {% timezone "Africa/Lagos" %}Last synced {{ last_synced_at|date:"d M Y, H:i" }}{% endtimezone %} · auto-syncs hourly
+        </div>
+      {% endif %}
+
     </form>
 
   </div>
@@ -533,11 +540,6 @@
     </a>
 
     <span class="filter-divider"></span>
-
-    <a href="?status=completed"
-       class="{% if status_filter == 'completed' %}active{% endif %}">
-      🎓 Completed
-    </a>
 
 
     {% if tutors %}
@@ -854,32 +856,6 @@
                  class="btn btn-secondary btn-sm">
                 Edit
               </a>
-
-              {% if s.completed %}
-
-                <form method="post"
-                      action="{% url 'admin_student_reactivate' s.pk %}"
-                      style="margin:0"
-                      onsubmit="return confirm('Reactivate {{ s.name|escapejs }}? They will show up as active again.');">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-secondary btn-sm">
-                    Reactivate
-                  </button>
-                </form>
-
-              {% else %}
-
-                <form method="post"
-                      action="{% url 'admin_student_mark_completed' s.pk %}"
-                      style="margin:0"
-                      onsubmit="return confirm('Mark {{ s.name|escapejs }} as completed? They will be hidden from the active roster and won\'t be re-added by future syncs.');">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-secondary btn-sm">
-                    🎓 Mark Completed
-                  </button>
-                </form>
-
-              {% endif %}
 
               <a href="{% url 'admin_student_assign' s.pk %}"
                  class="btn btn-secondary btn-sm">

@@ -1,0 +1,261 @@
+{% extends "core/admin_base.html" %}
+
+{% block title %}Monthly Review - {{ tutor.name }} - Parach ICT Academy{% endblock %}
+{% block breadcrumb %}Monthly Review{% endblock %}
+
+{% block content %}
+
+<style>
+  .mr-page { max-width: 1100px; }
+
+  .mr-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+  .mr-title {
+    margin: 0;
+    font-family: 'Syne', sans-serif;
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -.025em;
+  }
+  .mr-subtitle { margin: 5px 0 0; color: var(--text); font-size: .82rem; }
+
+  .mr-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+  .mr-stat {
+    padding: 15px 17px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .mr-stat-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.5rem;
+    font-weight: 800;
+  }
+  .mr-stat-label { margin-top: 3px; color: var(--text); font-size: .72rem; }
+
+  .mr-card {
+    margin-bottom: 22px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .mr-card-head {
+    padding: 14px 17px;
+    border-bottom: 1px solid var(--border);
+    font-family: 'Syne', sans-serif;
+    font-size: .9rem;
+    font-weight: 800;
+  }
+  .mr-card-body { padding: 16px 17px; }
+
+  .mr-tags { display: flex; flex-wrap: wrap; gap: 7px; }
+  .mr-tag {
+    padding: 4px 9px;
+    border-radius: 6px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: .72rem;
+    font-weight: 600;
+  }
+
+  .mr-warning {
+    margin-bottom: 22px;
+    padding: 12px 15px;
+    border-radius: var(--radius);
+    background: rgba(251, 191, 36, .08);
+    border: 1px solid rgba(251, 191, 36, .25);
+    color: var(--text);
+    font-size: .8rem;
+    line-height: 1.5;
+  }
+
+  .mr-form textarea {
+    width: 100%;
+    min-height: 130px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text);
+    font: inherit;
+    resize: vertical;
+  }
+  .mr-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    margin: 14px 0;
+    font-size: .82rem;
+  }
+  .mr-check input { margin-top: 3px; }
+  .mr-hint { color: var(--text); font-size: .72rem; margin-top: 4px; }
+  .mr-error { color: #f87171; font-size: .75rem; margin-top: 4px; }
+  .mr-meta { margin-top: 12px; color: var(--text); font-size: .72rem; }
+
+  @media (max-width: 700px) {
+    .mr-header { flex-direction: column; }
+    .mr-title { font-size: 1.25rem; }
+  }
+</style>
+
+<div class="mr-page">
+
+  <!-- Header -->
+  <div class="mr-header">
+    <div>
+      <h1 class="mr-title">{{ tutor.name }}</h1>
+      <p class="mr-subtitle">
+        Monthly review &middot; {{ month_start|date:"F Y" }}
+        &middot; <span class="badge badge-{{ tutor.mode }}">{{ tutor.get_mode_display }}</span>
+        &middot; <span class="badge badge-{{ summary.state }}">{{ summary.state_label }}</span>
+      </p>
+    </div>
+    <a class="btn btn-sm"
+       href="{% url 'admin_reports_monthly' %}?year={{ year }}&month={{ month }}">
+      ← Back to monthly view
+    </a>
+  </div>
+
+  <!-- Stat strip -->
+  <div class="mr-stats">
+    <div class="mr-stat">
+      <div class="mr-stat-value">{{ summary.reports|length }}/{{ summary.weeks_total }}</div>
+      <div class="mr-stat-label">Weeks reported</div>
+    </div>
+    <div class="mr-stat">
+      <div class="mr-stat-value">{{ summary.classes_held }}</div>
+      <div class="mr-stat-label">Classes held</div>
+    </div>
+    <div class="mr-stat">
+      <div class="mr-stat-value">{{ summary.unique_students }}</div>
+      <div class="mr-stat-label">Unique students attended</div>
+    </div>
+    <div class="mr-stat">
+      <div class="mr-stat-value">{{ summary.att_rate }}%</div>
+      <div class="mr-stat-label">Attendance rate</div>
+    </div>
+  </div>
+
+  <!-- Warnings -->
+  {% if summary.missing or summary.counts.draft %}
+    <div class="mr-warning">
+      <strong>This month is incomplete.</strong>
+      {% if summary.counts.draft %}
+        {{ summary.counts.draft }} weekly report{{ summary.counts.draft|pluralize }}
+        still in draft (not submitted by the tutor).
+      {% endif %}
+      {% if summary.missing %}
+        No report exists for the week{{ summary.missing|length|pluralize }} of
+        {% for d in summary.missing %}{{ d|date:"M d" }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <!-- Topics covered -->
+  <div class="mr-card">
+    <div class="mr-card-head">Topics covered this month</div>
+    <div class="mr-card-body">
+      {% if summary.topics %}
+        <div class="mr-tags">
+          {% for t in summary.topics %}<span class="mr-tag">{{ t }}</span>{% endfor %}
+        </div>
+      {% else %}
+        <span class="text-sm">No topics recorded.</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Weekly breakdown -->
+  <div class="mr-card">
+    <div class="mr-card-head">Weekly breakdown</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Week</th>
+            <th>Classes</th>
+            <th>Students</th>
+            <th>Challenges</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in summary.reports %}
+          <tr>
+            <td class="text-sm">{{ r.week_start|date:"M d" }} – {{ r.week_end|date:"M d, Y" }}</td>
+            <td>{{ r.classes_held }}</td>
+            <td>{{ r.students_attended }}</td>
+            <td class="text-sm">{{ r.challenges|truncatechars:60|default:"—" }}</td>
+            <td><span class="badge badge-{{ r.status }}">{{ r.get_status_display }}</span></td>
+            <td>
+              <a class="btn btn-primary btn-sm"
+                 href="{% url 'admin_report_detail' r.pk %}">Open</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="text-sm">No weekly reports for this month.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Monthly review form -->
+  <div class="mr-card">
+    <div class="mr-card-head">Your monthly review</div>
+    <div class="mr-card-body">
+      <form method="post" class="mr-form">
+        {% csrf_token %}
+
+        {{ form.non_field_errors }}
+
+        <label for="{{ form.admin_feedback.id_for_label }}">Feedback for {{ month_start|date:"F Y" }}</label>
+        {{ form.admin_feedback }}
+        {% for e in form.admin_feedback.errors %}<div class="mr-error">{{ e }}</div>{% endfor %}
+
+        <label class="mr-check">
+          {{ form.mark_weeks }}
+          <span>
+            {{ form.mark_weeks.label }}
+            <div class="mr-hint">
+              {% if summary.counts.submitted %}
+                {{ summary.counts.submitted }} submitted report{{ summary.counts.submitted|pluralize }}
+                will be marked reviewed. Drafts are never changed.
+              {% else %}
+                There are no submitted weekly reports waiting for review this month.
+              {% endif %}
+            </div>
+          </span>
+        </label>
+
+        <button type="submit" class="btn btn-primary">Save monthly review</button>
+
+        {% if review and review.reviewed_at %}
+          <div class="mr-meta">
+            Last reviewed
+            {% if review.reviewed_by %}by
+              {{ review.reviewed_by.get_full_name|default:review.reviewed_by.username }}
+            {% endif %}
+            on {{ review.reviewed_at|date:"M d, Y H:i" }}
+          </div>
+        {% endif %}
+      </form>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}

@@ -8,67 +8,178 @@
 
 <style>
     /* =========================================================
-       FORM ICONS / CHECKBOXES / RADIOS — DARK MODE
+       FORM ICONS / CHECKBOXES / RADIOS
        ========================================================= */
 
-    /* Make checkbox and radio controls clearly visible in dark mode */
+    /* ---------------------------------------------------------
+       CHECKBOX / RADIO CONTROLS
+       --------------------------------------------------------- */
+
     .checkbox-list input[type="checkbox"],
     .radio-list input[type="radio"] {
         accent-color: #6ee7b7;
     }
 
-    /* Keep the actual checkbox/radio icon visible */
     .checkbox-list input[type="checkbox"]:checked,
     .radio-list input[type="radio"]:checked {
         accent-color: #6ee7b7;
     }
 
-    /* Make labels/icons white in dark mode */
+    /* ---------------------------------------------------------
+       CHECKBOX / RADIO LABELS
+       Uses the application's theme variable.
+       
+       Dark theme:
+           --text = light/white
+
+       Light theme:
+           --text = dark/black
+       --------------------------------------------------------- */
+
     .checkbox-list label,
     .radio-list label {
-        color: #ffffff;
+        color: var(--text) !important;
     }
 
-    /* If the form uses SVG icons inside controls */
+    /* ---------------------------------------------------------
+       COURSE CHECKBOXES
+       
+       Django renders forms.CheckboxSelectMultiple as a group
+       of checkbox inputs and labels. This ensures the course
+       names follow the active application theme.
+       --------------------------------------------------------- */
+
+    .checkbox-list {
+        color: var(--text) !important;
+    }
+
+    .checkbox-list label {
+        color: var(--text) !important;
+        cursor: pointer;
+    }
+
+    .checkbox-list label span {
+        color: var(--text) !important;
+    }
+
+    .checkbox-list input[type="checkbox"] + label {
+        color: var(--text) !important;
+    }
+
+    /* If the browser/theme has forced the checkbox text color,
+       explicitly inherit the application's theme color. */
+    .checkbox-list * {
+        color: var(--text);
+    }
+
+    /* ---------------------------------------------------------
+       SVG ICONS
+       --------------------------------------------------------- */
+
     .checkbox-list svg,
     .radio-list svg {
-        color: #ffffff;
-        stroke: #ffffff;
+        color: var(--text) !important;
+        stroke: var(--text) !important;
     }
 
-    /* Dark-mode select arrow/icon visibility */
-    select {
-        color-scheme: dark;
-    }
+    /* ---------------------------------------------------------
+       FORM CONTROLS
+       --------------------------------------------------------- */
 
-    /* Keep text fields readable */
     input,
     select,
     textarea {
-        color-scheme: dark;
+        color: var(--text);
+        background-color: var(--surface2);
+        border-color: var(--border);
     }
 
-    /* =========================================================
+    /* ---------------------------------------------------------
+       SELECT OPTIONS
+       
+       This also makes course/tutor dropdown values readable
+       when the browser opens a select element.
+       --------------------------------------------------------- */
+
+    select option {
+        color: var(--text);
+        background-color: var(--surface2);
+    }
+
+    /* ---------------------------------------------------------
+       DARK MODE
+       --------------------------------------------------------- */
+
+    /*
+       If your admin_base/tutor_base marks dark mode with a
+       data-theme attribute, these rules reinforce the desired
+       colors.
+    */
+
+    [data-theme="dark"] .checkbox-list label,
+    [data-theme="dark"] .radio-list label,
+    [data-theme="dark"] .checkbox-list,
+    [data-theme="dark"] .checkbox-list *,
+    [data-theme="dark"] .radio-list *,
+    [data-theme="dark"] .checkbox-list svg,
+    [data-theme="dark"] .radio-list svg {
+        color: #ffffff !important;
+    }
+
+    /* ---------------------------------------------------------
        LIGHT MODE
-       ========================================================= */
+       --------------------------------------------------------- */
 
-    @media (prefers-color-scheme: light) {
-        .checkbox-list label,
-        .radio-list label {
-            color: #111827;
-        }
+    [data-theme="light"] .checkbox-list label,
+    [data-theme="light"] .radio-list label,
+    [data-theme="light"] .checkbox-list,
+    [data-theme="light"] .checkbox-list *,
+    [data-theme="light"] .radio-list *,
+    [data-theme="light"] .checkbox-list svg,
+    [data-theme="light"] .radio-list svg {
+        color: #000000 !important;
+    }
 
-        .checkbox-list svg,
-        .radio-list svg {
-            color: #111827;
-            stroke: #111827;
-        }
+    [data-theme="light"] select option {
+        color: #000000;
+        background-color: #ffffff;
+    }
 
-        input,
-        select,
-        textarea {
-            color-scheme: light;
-        }
+    /* ---------------------------------------------------------
+       FALLBACK FOR LIGHT THEME CLASSES
+       
+       Some theme implementations use a class on <body>
+       instead of data-theme.
+       --------------------------------------------------------- */
+
+    body.light .checkbox-list label,
+    body.light .radio-list label,
+    body.light .checkbox-list,
+    body.light .checkbox-list *,
+    body.light .radio-list * {
+        color: #000000 !important;
+    }
+
+    body.light select option {
+        color: #000000;
+        background-color: #ffffff;
+    }
+
+    /* ---------------------------------------------------------
+       FALLBACK FOR DARK THEME CLASSES
+       --------------------------------------------------------- */
+
+    body.dark .checkbox-list label,
+    body.dark .radio-list label,
+    body.dark .checkbox-list,
+    body.dark .checkbox-list *,
+    body.dark .radio-list * {
+        color: #ffffff !important;
+    }
+
+    body.dark select option {
+        color: #ffffff;
+        background-color: #1a1e28;
     }
 </style>
 
@@ -77,122 +188,164 @@
 
 <div class="card form-wrap">
 
-    <form method="post">
-        {% csrf_token %}
 
-        {% for field in form.hidden_fields %}
-            {{ field }}
-        {% endfor %}
+<form method="post">
+    {% csrf_token %}
 
-        {% for field in form.visible_fields %}
+    {% for field in form.hidden_fields %}
+        {{ field }}
+    {% endfor %}
 
-        <div class="form-group">
+    {% for field in form.visible_fields %}
 
-            <label class="form-label" for="{{ field.id_for_label }}">
-                {{ field.label }}
-            </label>
+    <div class="form-group">
 
-            {% if field.field.widget.input_type == 'checkbox' %}
-                <div class="checkbox-list">{{ field }}</div>
-            {% elif field.field.widget.input_type == 'radio' %}
-                <div class="radio-list">{{ field }}</div>
-            {% else %}
+        <label class="form-label" for="{{ field.id_for_label }}">
+            {{ field.label }}
+        </label>
+
+        {% if field.field.widget.input_type == 'checkbox' %}
+            <div class="checkbox-list">
                 {{ field }}
-            {% endif %}
-
-            {% if field.errors %}
-            <ul class="errorlist">
-                {% for e in field.errors %}<li>{{ e }}</li>{% endfor %}
-            </ul>
-            {% endif %}
-
-            {% if field.help_text %}
-            <div class="text-muted text-sm" style="margin-top:3px">
-                {{ field.help_text }}
             </div>
-            {% endif %}
 
-        </div>
+        {% elif field.field.widget.input_type == 'radio' %}
+            <div class="radio-list">
+                {{ field }}
+            </div>
 
-        {% endfor %}
-
-        {% if form.non_field_errors %}
-        <div class="message error">{{ form.non_field_errors }}</div>
+        {% else %}
+            {{ field }}
         {% endif %}
 
-        <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Save</button>
-            {% if back_url %}
-                <a href="{% url back_url %}" class="btn btn-ghost">Cancel</a>
-            {% endif %}
-        </div>
+        {% if field.errors %}
+        <ul class="errorlist">
+            {% for e in field.errors %}
+                <li>{{ e }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
 
-    </form>
+        {% if field.help_text %}
+        <div class="text-muted text-sm" style="margin-top:3px">
+            {{ field.help_text }}
+        </div>
+        {% endif %}
+
+    </div>
+
+    {% endfor %}
+
+    {% if form.non_field_errors %}
+    <div class="message error">
+        {{ form.non_field_errors }}
+    </div>
+    {% endif %}
+
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">
+            Save
+        </button>
+
+        {% if back_url %}
+            <a href="{% url back_url %}" class="btn btn-ghost">
+                Cancel
+            </a>
+        {% endif %}
+    </div>
+
+</form>
 
 </div>
 
 {% endblock %}
 
-
 {% block extra_scripts %}
-<!-- Dynamic topic dropdown (only fires when both #id_course and #id_topic exist) -->
+
+<!-- Dynamic topic dropdown
+     (only fires when both #id_course and #id_topic exist) -->
+
 <script>
 (function () {
-  const courseSelect = document.getElementById('id_course');
-  const topicSelect  = document.getElementById('id_topic');
-  if (!courseSelect || !topicSelect) return;
 
-  const savedTopicId = "{{ form.instance.topic_id|default:'' }}";
+    const courseSelect = document.getElementById('id_course');
+    const topicSelect  = document.getElementById('id_topic');
 
-  function loadTopics(courseId, preselectId) {
-    topicSelect.innerHTML = '<option value="">Loading…</option>';
-    topicSelect.disabled  = true;
+    if (!courseSelect || !topicSelect) return;
 
-    if (!courseId) {
-      topicSelect.innerHTML = '<option value="">— Select a course first —</option>';
-      topicSelect.disabled  = false;
-      return;
-    }
+    const savedTopicId = "{{ form.instance.topic_id|default:'' }}";
 
-    fetch(`/api/courses/${courseId}/topics/`)
-      .then(r => r.json())
-      .then(data => {
-        topicSelect.innerHTML = '<option value="">— Select a topic —</option>';
+    function loadTopics(courseId, preselectId) {
 
-        if (!data.topics.length) {
-          topicSelect.innerHTML = '<option value="">No topics for this course yet</option>';
-          topicSelect.disabled = false;
-          return;
+        topicSelect.innerHTML =
+            '<option value="">Loading…</option>';
+
+        topicSelect.disabled = true;
+
+        if (!courseId) {
+
+            topicSelect.innerHTML =
+                '<option value="">— Select a course first —</option>';
+
+            topicSelect.disabled = false;
+
+            return;
         }
 
-        data.topics.forEach(t => {
-          const opt = document.createElement('option');
+        fetch(`/api/courses/${courseId}/topics/`)
+            .then(r => r.json())
+            .then(data => {
 
-          opt.value = t.id;
-          opt.textContent = `Wk${t.week} Day${t.day} — ${t.title}`;
+                topicSelect.innerHTML =
+                    '<option value="">— Select a topic —</option>';
 
-          if (String(t.id) === String(preselectId)) {
-            opt.selected = true;
-          }
+                if (!data.topics.length) {
 
-          topicSelect.appendChild(opt);
-        });
+                    topicSelect.innerHTML =
+                        '<option value="">No topics for this course yet</option>';
 
-        topicSelect.disabled = false;
-      })
-      .catch(() => {
-        topicSelect.innerHTML = '<option value="">Failed to load topics</option>';
-        topicSelect.disabled = false;
-      });
-  }
+                    topicSelect.disabled = false;
 
-  courseSelect.addEventListener('change', function () {
-    loadTopics(this.value, null);
-  });
+                    return;
+                }
 
-  if (courseSelect.value) {
-    loadTopics(courseSelect.value, savedTopicId);
-  }
+                data.topics.forEach(t => {
+
+                    const opt = document.createElement('option');
+
+                    opt.value = t.id;
+
+                    opt.textContent =
+                        `Wk${t.week} Day${t.day} — ${t.title}`;
+
+                    if (String(t.id) === String(preselectId)) {
+                        opt.selected = true;
+                    }
+
+                    topicSelect.appendChild(opt);
+                });
+
+                topicSelect.disabled = false;
+            })
+
+            .catch(() => {
+
+                topicSelect.innerHTML =
+                    '<option value="">Failed to load topics</option>';
+
+                topicSelect.disabled = false;
+            });
+    }
+
+    courseSelect.addEventListener('change', function () {
+        loadTopics(this.value, null);
+    });
+
+    if (courseSelect.value) {
+        loadTopics(courseSelect.value, savedTopicId);
+    }
+
 })();
 </script>
+
 {% endblock %}

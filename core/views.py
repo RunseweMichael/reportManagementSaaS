@@ -1,10 +1,11 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.utils import timezone
-from django.db.models import Count, Q
-from django.http import JsonResponse
+from django.db.models import Count, Max, Q
+from django.http import Http404, JsonResponse
 from django.core.mail import send_mail
 from datetime import date, timedelta
 from django.contrib.auth.models import User
@@ -12,7 +13,7 @@ import secrets
 import string
 from .models import (
     Tutor, Student, Course, Topic, Class, Attendance,
-    TimetableEntry, WeeklyReport, Classroom, Module
+    TimetableEntry, WeeklyReport, Classroom, Module, Kid, MonthlyReview
 )
 from .forms import (
     TutorLoginForm, TutorForm,
@@ -21,7 +22,8 @@ from .forms import (
     TutorClassForm, ClassroomSessionForm,
     TimetableEntryForm, TutorTimetableEntryForm,
     WeeklyReportForm, AdminFeedbackForm,
-    ClassroomForm, TutorRegistrationForm, ModuleForm, AdminStudentAssignForm
+    ClassroomForm, TutorRegistrationForm, ModuleForm, AdminStudentAssignForm,
+    KidCreateForm, KidEditForm, KidClassroomForm, MonthlyReviewForm
 )
 
 
@@ -359,22 +361,46 @@ def tutor_classrooms(request):
     tutor = get_tutor_or_403(request)
     if not tutor:
         return redirect('login')
-    status_filter = request.GET.get('status', '')
-    classrooms = Classroom.objects.filter(tutor=tutor).prefetch_related('students', 'sessions')
-    if status_filter:
-        classrooms = classrooms.filter(status=status_filter)
 
-    # Annotate counts so the template can use them without hitting DB per row
-    from django.db.models import Count
+    # Default view is "current" classrooms (active + paused).
+    # Completed cohorts are history — they live under their own tab
+    # instead of muddling the tutor's everyday page.
+    status_filter = request.GET.get('status', 'current')
+    classrooms = Classroom.objects.filter(tutor=tutor).prefetch_related('students', 'sessions')
+    if status_filter in ('active', 'paused', 'completed'):
+        classrooms = classrooms.filter(status=status_filter)
+    elif status_filter == 'all':
+        pass
+    else:
+        status_filter = 'current'
+        classrooms = classrooms.exclude(status='completed')
+
+    # Annotate counts so the template can use them without hitting DB per row.
+    # Active first, then paused, then completed; newest first within each.
+    from django.db.models import Case, Count, IntegerField, Value, When
     classrooms = classrooms.annotate(
         student_count=Count('students', distinct=True),
         session_count=Count('sessions', distinct=True),
-    )
+        status_priority=Case(
+            When(status='active', then=Value(0)),
+            When(status='paused', then=Value(1)),
+            default=Value(2),
+            output_field=IntegerField(),
+        ),
+    ).order_by('status_priority', '-created_at')
+
+    status_counts = {
+        row['status']: row['n']
+        for row in Classroom.objects.filter(tutor=tutor)
+        .values('status').annotate(n=Count('id'))
+    }
 
     return render(request, 'core/tutor_classrooms.html', {
         'tutor': tutor, 'classrooms': classrooms, 'status_filter': status_filter,
+        'status_counts': status_counts,
+        'current_count': status_counts.get('active', 0) + status_counts.get('paused', 0),
+        'all_count': sum(status_counts.values()),
     })
-
 
 
 
@@ -415,7 +441,26 @@ def tutor_classroom_detail(request, pk):
 
 
 
-
+@login_required
+@require_POST
+def tutor_classroom_set_status(request, pk):
+    """Tutor marks their own classroom completed / paused / active again."""
+    tutor = get_tutor_or_403(request)
+    if not tutor:
+        return redirect('login')
+    classroom = get_object_or_404(Classroom, pk=pk, tutor=tutor)
+    new_status = request.POST.get('status', '')
+    if new_status not in ('active', 'paused', 'completed'):
+        messages.error(request, "Invalid classroom status.")
+        return redirect('tutor_classroom_detail', pk=pk)
+    classroom.status = new_status
+    classroom.save(update_fields=['status'])
+    if new_status == 'completed':
+        messages.success(request, f"'{classroom.name}' marked as completed. "
+                                  "It now lives under the Completed tab.")
+        return redirect('tutor_classrooms')
+    messages.success(request, f"'{classroom.name}' is now {classroom.get_status_display().lower()}.")
+    return redirect('tutor_classroom_detail', pk=pk)
 
 
 
@@ -425,6 +470,9 @@ def tutor_classroom_session_create(request, pk):
     if not tutor:
         return redirect('login')
     classroom = get_object_or_404(Classroom, pk=pk, tutor=tutor)
+    if classroom.status == 'completed':
+        messages.error(request, "This classroom is completed. Reactivate it before posting a session.")
+        return redirect('tutor_classroom_detail', pk=pk)
     form      = ClassroomSessionForm(classroom=classroom, data=request.POST or None)
     if request.method == 'POST' and form.is_valid():
         topics = form.cleaned_data.get('topics')
@@ -773,10 +821,11 @@ def admin_dashboard(request):
     total_tutors      = Tutor.objects.filter(active=True).count()
     online_tutors     = Tutor.objects.filter(active=True, mode='online').count()
     physical_tutors   = Tutor.objects.filter(active=True, mode='physical').count()
-    total_students    = Student.objects.filter(active=True).count()
-    online_students   = Student.objects.filter(active=True, mode='online').count()
-    physical_students = Student.objects.filter(active=True, mode='physical').count()
     week_classes      = Class.objects.filter(date__range=[week_start, week_end]).count()
+    total_students    = Student.objects.filter(active=True, kid__isnull=True).count()
+    online_students    = Student.objects.filter(active=True, kid__isnull=True, mode='online').count()
+    physical_students = Student.objects.filter(active=True, kid__isnull=True, mode='physical').count()
+
     total_present     = Attendance.objects.filter(
         date__range=[week_start, week_end], attendance_status='Present'
     ).count()
@@ -982,6 +1031,12 @@ def admin_students(request):
     status_filter = request.GET.get('status', '')
 
     students = Student.objects.select_related('tutor').prefetch_related('courses', 'classrooms')
+    students = students.filter(kid__isnull=True)
+
+    students = students.filter(
+        Q(is_synced=False) |
+        Q(amount_paid__gt=0, certificate_issued=False)
+    )
 
     if mode_filter:
         students = students.filter(mode=mode_filter)
@@ -993,11 +1048,16 @@ def admin_students(request):
     else:
         students = students.exclude(completed=True)  # hide completed by default
 
+    last_synced_at = Student.objects.filter(is_synced=True).aggregate(
+    latest=Max('last_synced_at')
+    )['latest']
+
     return render(request, 'core/admin_students.html', {
         'students':      students,
         'mode_filter':   mode_filter,
         'tutor_filter':  tutor_filter,
         'status_filter': status_filter,
+        'last_synced_at': last_synced_at,
         'tutors':        Tutor.objects.filter(active=True),
     })
 
@@ -1009,6 +1069,7 @@ def admin_students(request):
 @user_passes_test(is_admin)
 def admin_student_detail(request, pk):
     student = get_object_or_404(Student, pk=pk)
+    kid = Kid.objects.filter(pk=pk).first() 
     classrooms = student.classrooms.all().select_related('course', 'tutor')
     sessions   = Class.objects.filter(
         students=student
@@ -1063,6 +1124,7 @@ def admin_student_detail(request, pk):
         'att_rate':           att_rate,
         'classroom_stats':    classroom_stats,
         'attendance_with_classroom': attendance_with_classroom,
+        'kid': kid,
     })
 
 
@@ -1743,15 +1805,15 @@ def admin_student_report(request, pk):
 
     # Topics covered — grouped by module
     topics = Topic.objects.filter(
-        classes__in=sessions
+        Q(sessions_multi__in=sessions) | Q(classes__in=sessions)   # M2M + legacy FK
     ).distinct().select_related('module').order_by('module__order', 'week', 'day')
 
-    topic_tags = list(topics.values_list('title', flat=True))
-
-    module_groups = defaultdict(list)
+    topic_tags    = []
+    module_groups = {}   # dicts keep insertion order, so module ordering is preserved
     for t in topics:
+        topic_tags.append(t.title)
         module_name = t.module.name if t.module else 'General'
-        module_groups[module_name].append(t.title)
+        module_groups.setdefault(module_name, []).append(t.title)
 
     modules = [
         {
@@ -1761,6 +1823,25 @@ def admin_student_report(request, pk):
         }
         for mod_name, topic_list in module_groups.items()
     ]
+    module_count = len(modules)   # real modules only, used in the summary below
+
+    # Manual (free-text) topics
+    manual_topics = []
+    seen = {title.lower() for title in topic_tags}   # skip duplicates and anything already listed
+    for s in sessions:
+        mt = (s.manual_topic or '').strip()
+        if mt and mt.lower() not in seen:
+            seen.add(mt.lower())
+            manual_topics.append(mt)
+
+    if manual_topics:
+        modules.append({
+            'title':     'Additional Topics',
+            'subtitle':  f'{len(manual_topics)} topic{"s" if len(manual_topics) != 1 else ""} covered outside the standard curriculum',
+            'topics':    manual_topics,
+            'is_manual': True,
+        })
+        topic_tags.extend(manual_topics)
 
     # Session log rows
     # core/views.py — inside admin_student_report
@@ -1808,7 +1889,7 @@ def admin_student_report(request, pk):
         'current_week':        weeks_completed,
         'grade':               grade,
         'grade_label':         grade_label,
-        'performance_summary': f"{student.name.split()[0]} has attended {present_att} of {total_att} sessions with a {att_rate}% attendance rate across {len(modules)} module{'s' if len(modules) != 1 else ''} covered.",
+        'performance_summary': f"{student.name.split()[0]} has attended {present_att} of {total_att} sessions with a {att_rate}% attendance rate across {module_count} module{'s' if module_count != 1 else ''} covered.",
         'classroom_stats':     classroom_stats,
         'modules':             modules,
         'session_log':         session_log,
@@ -2171,3 +2252,253 @@ def custom_server_error(request):
         'core/500.html',
         status=500
     )
+
+
+
+
+
+@login_required
+@user_passes_test(is_admin)
+def admin_kids(request):
+    mode_filter = request.GET.get('mode', '')
+    tutor_filter = request.GET.get('tutor', '')
+    status_filter = request.GET.get('status', '')
+
+    kids = (
+        Kid.objects
+        .select_related('tutor')
+        .prefetch_related('courses', 'classrooms')
+    )
+
+    if mode_filter:
+        kids = kids.filter(mode=mode_filter)
+
+    if tutor_filter:
+        kids = kids.filter(tutor_id=tutor_filter)
+
+    if status_filter == 'completed':
+        kids = kids.filter(completed=True)
+    else:
+        kids = kids.exclude(completed=True)
+
+    return render(
+        request,
+        'core/admin_kids.html',
+        {
+            'kids': kids,
+            'mode_filter': mode_filter,
+            'tutor_filter': tutor_filter,
+            'status_filter': status_filter,
+            'tutors': Tutor.objects.filter(active=True),
+        }
+    )    
+    
+    
+@login_required
+@user_passes_test(is_admin)
+def admin_kid_create(request):
+    form = KidCreateForm(request.POST or None)
+
+    if request.method == 'POST' and form.is_valid():
+        kid = form.save(commit=False)
+        kid.added_by = request.user
+        kid.save()
+        form.save_m2m()
+
+        messages.success(request, f"{kid.name} added.")
+        return redirect('admin_kids')
+
+    return render(
+        request,
+        'core/form.html',
+        {
+            'form': form,
+            'title': 'Add Kid',
+            'back_url': 'admin_kids',
+        }
+    )
+
+@login_required 
+@user_passes_test(is_admin) 
+def admin_kid_edit(request, pk): 
+    kid = get_object_or_404(Kid, pk=pk) 
+    form = KidEditForm(request.POST or None, instance=kid) 
+    if request.method == 'POST' and form.is_valid(): 
+        form.save() 
+        messages.success(request, "Kid updated.") 
+        return redirect('admin_student_detail', pk=pk) 
+    return render(request, 'core/form.html', {'form': form, 'title': f'Edit — {kid.name}', 'back_url': 'admin_kids'})
+
+
+
+
+
+
+@login_required
+@user_passes_test(is_admin)
+def admin_kid_classroom_create(request):
+    form = KidClassroomForm(data=request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        classroom = form.save()
+        messages.success(
+            request,
+            f"Kids classroom '{classroom.name}' created. Join code: {classroom.join_code}"
+        )
+        return redirect('admin_classroom_detail', pk=classroom.pk)
+    return render(request, 'core/form.html', {
+        'form': form,
+        'title': 'Create Kids Classroom',
+        'back_url': 'admin_kids',
+    })
+
+
+@login_required
+@user_passes_test(is_admin)
+def admin_kid_classroom_edit(request, pk):
+    classroom = get_object_or_404(Classroom, pk=pk)
+    form = KidClassroomForm(data=request.POST or None, instance=classroom)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, "Kids classroom updated.")
+        return redirect('admin_classroom_detail', pk=pk)
+    return render(request, 'core/form.html', {
+        'form': form,
+        'title': f'Edit — {classroom.name}',
+        'back_url': 'admin_kids',
+    })
+
+
+
+
+def parse_year_month(request):
+    today = date.today()
+    try:
+        year  = int(request.GET.get('year', today.year))
+        month = int(request.GET.get('month', today.month))
+    except ValueError:
+        raise Http404
+    if not (1 <= month <= 12):
+        raise Http404
+    return year, month
+
+
+def mondays_in_month(year, month):
+    d = date(year, month, 1)
+    d += timedelta(days=(7 - d.weekday()) % 7)   # first Monday
+    out = []
+    while d.month == month:
+        out.append(d)
+        d += timedelta(days=7)
+    return out
+
+
+def build_month_summary(tutor, year, month):
+    reports = list(
+        WeeklyReport.objects
+        .filter(tutor=tutor, week_start__year=year, week_start__month=month)
+        .order_by('week_start')
+    )
+    counts = {s: sum(1 for r in reports if r.status == s)
+              for s in ('draft', 'submitted', 'reviewed')}
+
+    have    = {r.week_start for r in reports}
+    missing = [d for d in mondays_in_month(year, month) if d not in have]
+
+    classes_held = att_total = att_present = 0
+    topics, student_ids = set(), set()
+
+    if reports:
+        start, end = reports[0].week_start, reports[-1].week_end
+        classes = (Class.objects.filter(tutor=tutor, date__range=[start, end])
+                   .prefetch_related('topics'))
+        att = Attendance.objects.filter(class_instance__in=classes)
+        present_qs   = att.filter(attendance_status='Present')
+        classes_held = classes.count()
+        att_total    = att.count()
+        att_present  = present_qs.count()
+        student_ids  = set(present_qs.values_list('student_id', flat=True))
+        for c in classes:
+            topics.update(t.title for t in c.topics.all())
+            if c.manual_topic:
+                topics.add(c.manual_topic)
+
+    # status is derived from the weeks, so a late submission reopens the month
+    if counts['submitted']:
+        state, label = 'submitted', 'Pending review'
+    elif counts['reviewed']:
+        state, label = 'reviewed', 'Reviewed'
+    else:
+        state, label = 'draft', 'Not submitted'
+
+    return {
+        'tutor': tutor, 'reports': reports, 'counts': counts, 'missing': missing,
+        'weeks_total': len(reports) + len(missing),
+        'classes_held': classes_held,
+        'unique_students': len(student_ids),      # distinct, not a sum of weekly numbers
+        'att_rate': round(att_present / att_total * 100) if att_total else 0,
+        'topics': sorted(topics),
+        'state': state, 'state_label': label,
+    }
+
+
+@login_required
+@user_passes_test(is_admin)
+def admin_reports_monthly(request):
+    year, month = parse_year_month(request)
+    mode_filter = request.GET.get('mode', '')
+
+    tutors = Tutor.objects.filter(active=True).select_related('user')
+    if mode_filter:
+        tutors = tutors.filter(mode=mode_filter)
+
+    rows = [build_month_summary(t, year, month) for t in tutors]
+    rows.sort(key=lambda r: r['state'] != 'submitted')   # pending ones first
+
+    prev_y, prev_m = (year - 1, 12) if month == 1 else (year, month - 1)
+    next_y, next_m = (year + 1, 1) if month == 12 else (year, month + 1)
+
+    return render(request, 'core/admin_reports_monthly.html', {
+        'rows': rows, 'year': year, 'month': month,
+        'month_start': date(year, month, 1), 'mode_filter': mode_filter,
+        'prev': {'year': prev_y, 'month': prev_m},
+        'next': {'year': next_y, 'month': next_m},
+    })
+
+
+from django.db import transaction # type: ignore
+from django.utils import timezone # type: ignore
+from django.urls import reverse # type: ignore
+
+@login_required
+@user_passes_test(is_admin)
+def admin_report_month_detail(request, tutor_pk, year, month):
+    if not (1 <= month <= 12):
+        raise Http404
+    tutor   = get_object_or_404(Tutor, pk=tutor_pk)
+    review  = MonthlyReview.objects.filter(tutor=tutor, year=year, month=month).first()
+    form    = MonthlyReviewForm(request.POST or None, instance=review)
+    summary = build_month_summary(tutor, year, month)
+
+    if request.method == 'POST' and form.is_valid():
+        with transaction.atomic():
+            mr = form.save(commit=False)
+            mr.tutor, mr.year, mr.month = tutor, year, month
+            mr.reviewed_by = request.user
+            mr.reviewed_at = timezone.now()
+            mr.save()
+
+            marked = 0
+            if form.cleaned_data['mark_weeks']:
+                marked = WeeklyReport.objects.filter(
+                    tutor=tutor, week_start__year=year,
+                    week_start__month=month, status='submitted',   # never touch drafts
+                ).update(status='reviewed', updated_at=timezone.now())
+
+        messages.success(request,
+            f"Monthly review saved for {tutor.name}. {marked} weekly report(s) marked reviewed.")
+        return redirect(f"{reverse('admin_reports_monthly')}?year={year}&month={month}")
+
+    return render(request, 'core/admin_report_month_detail.html', {
+        'tutor': tutor, 'summary': summary, 'form': form, 'review': review,
+        'month_start': date(year, month, 1), 'year': year, 'month': month,
+    })

@@ -352,32 +352,27 @@
   <div class="filter-bar classrooms-filter">
 
     <a
-      href="{% url 'tutor_classrooms' %}"
-      class="{% if not status_filter %}active{% endif %}"
-    >
-      All
-    </a>
+  href="{% url 'tutor_classrooms' %}"
+  class="{% if status_filter == 'current' %}active{% endif %}"
+>
+  Current ({{ current_count }})
+</a>
 
-    <a
-      href="?status=active"
-      class="{% if status_filter == 'active' %}active{% endif %}"
-    >
-      Active
-    </a>
 
-    <a
-      href="?status=paused"
-      class="{% if status_filter == 'paused' %}active{% endif %}"
-    >
-      Paused
-    </a>
 
-    <a
-      href="?status=completed"
-      class="{% if status_filter == 'completed' %}active{% endif %}"
-    >
-      Completed
-    </a>
+<a
+  href="?status=completed"
+  class="{% if status_filter == 'completed' %}active{% endif %}"
+>
+  Completed ({{ status_counts.completed|default:0 }})
+</a>
+
+<a
+  href="?status=all"
+  class="{% if status_filter == 'all' %}active{% endif %}"
+>
+  All ({{ all_count }})
+</a>
 
   </div>
 

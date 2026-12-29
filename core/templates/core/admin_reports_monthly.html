@@ -1,0 +1,60 @@
+{% extends "core/admin_base.html" %}
+{% block title %}Monthly Reports - Parach ICT Academy{% endblock %}
+{% block breadcrumb %}Monthly Reports{% endblock %}
+
+{% block content %}
+<div class="reports-page">
+  <div class="reports-header">
+    <div>
+      <h1 class="reports-title">Monthly Reports</h1>
+      <p class="reports-subtitle">{{ month_start|date:"F Y" }}</p>
+    </div>
+    <div>
+      <a class="btn btn-sm" href="?year={{ prev.year }}&month={{ prev.month }}&mode={{ mode_filter }}">← Prev</a>
+      <a class="btn btn-sm" href="?year={{ next.year }}&month={{ next.month }}&mode={{ mode_filter }}">Next →</a>
+    </div>
+  </div>
+
+  <div class="filter-bar reports-filter">
+    <a href="{% url 'admin_reports' %}">Weekly view</a>
+    <a href="?year={{ year }}&month={{ month }}" class="{% if not mode_filter %}active{% endif %}">All</a>
+    <a href="?year={{ year }}&month={{ month }}&mode=online" class="{% if mode_filter == 'online' %}active{% endif %}">🌐 Online</a>
+    <a href="?year={{ year }}&month={{ month }}&mode=physical" class="{% if mode_filter == 'physical' %}active{% endif %}">🏫 Physical</a>
+  </div>
+
+  <div class="week-table">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tutor</th><th>Mode</th><th>Weeks</th><th>Classes</th>
+            <th>Students</th><th>Attendance</th><th>Status</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for r in rows %}
+          <tr>
+            <td class="tutor-name">{{ r.tutor.name }}</td>
+            <td><span class="badge badge-{{ r.tutor.mode }}">{{ r.tutor.get_mode_display }}</span></td>
+            <td>
+              {{ r.reports|length }}/{{ r.weeks_total }}
+              {% if r.missing %}<span class="text-sm">({{ r.missing|length }} missing)</span>{% endif %}
+            </td>
+            <td>{{ r.classes_held }}</td>
+            <td>{{ r.unique_students }}</td>
+            <td>{{ r.att_rate }}%</td>
+            <td><span class="badge badge-{{ r.state }}">{{ r.state_label }}</span></td>
+            <td class="report-action">
+              <a class="btn btn-primary btn-sm"
+                 href="{% url 'admin_report_month_detail' r.tutor.pk year month %}">Review</a>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8">No tutors found.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
