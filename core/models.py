@@ -295,11 +295,18 @@ class Class(models.Model):
 
 class Attendance(models.Model):
     STATUS_CHOICES = [('Present', 'Present'), ('Absent', 'Absent')]
+    SOURCE_CHOICES = [
+        ('manual', 'Manual'),   # tutor marked/edited it by hand
+        ('qr', 'QR check-in'),  # student scanned the classroom QR
+        ('auto', 'Auto'),       # auto-marked Absent (no scan) on session creation
+    ]
     student           = models.ForeignKey(Student, on_delete=models.CASCADE)
     class_instance    = models.ForeignKey(Class, on_delete=models.CASCADE)
     date              = models.DateField()
     attendance_status = models.CharField(max_length=10, choices=STATUS_CHOICES)
     note              = models.CharField(max_length=255, blank=True)
+    source            = models.CharField(max_length=10, choices=SOURCE_CHOICES, default='manual')
+    checked_in_at     = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         unique_together = ('student', 'class_instance')
@@ -366,3 +373,37 @@ class MonthlyReview(models.Model):
 
     def __str__(self):
         return f"{self.tutor.name} – {self.year}-{self.month:02d}"
+
+
+
+
+class CheckIn(models.Model):
+    """
+    A student's QR scan for a classroom on a given date.
+
+    Created as 'pending' when the student scans. When the tutor posts
+    the session for that date, pending check-ins are claimed and turned
+    into Attendance rows automatically (see core/checkin.py).
+    """
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('claimed', 'Claimed'),
+        ('rejected', 'Rejected'),
+    ]
+    student    = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='checkins')
+    classroom  = models.ForeignKey(Classroom, on_delete=models.CASCADE, related_name='checkins')
+    date       = models.DateField()
+    checked_at = models.DateTimeField(auto_now_add=True)
+    status     = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    session    = models.ForeignKey(
+        Class, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='claimed_checkins',
+    )
+    claimed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ('student', 'classroom', 'date')
+        ordering = ['-checked_at']
+
+    def __str__(self):
+        return f"{self.student.name} – {self.classroom.name} – {self.date} ({self.status})"

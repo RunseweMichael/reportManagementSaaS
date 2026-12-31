@@ -15,6 +15,9 @@ from .models import (
     Tutor, Student, Course, Topic, Class, Attendance,
     TimetableEntry, WeeklyReport, Classroom, Module, Kid, MonthlyReview
 )
+from .checkin import (
+    auto_submit_attendance, pending_checkin_days, session_create_warnings,
+)
 from .forms import (
     TutorLoginForm, TutorForm,
     StudentEditForm, AdminStudentEditForm,
@@ -436,6 +439,7 @@ def tutor_classroom_detail(request, pk):
         'sessions':      sessions,
         'students':      students,
         'student_stats': student_stats,
+        'unclaimed_checkin_days': pending_checkin_days(classroom),
     })
 
 
@@ -473,8 +477,31 @@ def tutor_classroom_session_create(request, pk):
     if classroom.status == 'completed':
         messages.error(request, "This classroom is completed. Reactivate it before posting a session.")
         return redirect('tutor_classroom_detail', pk=pk)
-    form      = ClassroomSessionForm(classroom=classroom, data=request.POST or None)
+
+    initial = {}
+    if request.method == 'GET' and request.GET.get('date'):
+        initial['date'] = request.GET['date']
+    form = ClassroomSessionForm(
+        classroom=classroom, data=request.POST or None, initial=initial
+    )
+
     if request.method == 'POST' and form.is_valid():
+        # Pause before auto-submitting if the date looks wrong (no
+        # check-ins match but unclaimed ones sit nearby) or this is a
+        # duplicate session for the date. Tutor can confirm and continue.
+        warnings = session_create_warnings(classroom, form.cleaned_data['date'])
+        if warnings and request.POST.get('confirm_autosubmit') != '1':
+            posted_fields = [
+                (name, values)
+                for name, values in request.POST.lists()
+                if name != 'csrfmiddlewaretoken'
+            ]
+            return render(request, 'core/session_warning.html', {
+                'classroom': classroom,
+                'warnings': warnings,
+                'posted_fields': posted_fields,
+            })
+
         topics = form.cleaned_data.get('topics')
 
         session              = form.save(commit=False)
@@ -489,8 +516,16 @@ def tutor_classroom_session_create(request, pk):
             session.topics.set(topics)
         session.students.set(classroom.students.all())
 
-        messages.success(request, "Session posted.")
+        # QR attendance: claim this date's check-ins and submit
+        # attendance automatically — no separate attendance step.
+        summary = auto_submit_attendance(session)
+        messages.success(
+            request,
+            f"Session posted. Attendance auto-submitted: "
+            f"{summary['present']} present, {summary['absent']} absent."
+        )
         return redirect('tutor_classroom_detail', pk=pk)
+
     return render(request, 'core/form.html', {
         'form': form, 'title': f'New Session — {classroom.name}', 'back_url': 'tutor_classrooms'
     })
@@ -513,11 +548,12 @@ def tutor_classroom_session_attendance(request, pk, spk):
                 rec                   = existing[student.pk]
                 rec.attendance_status = status
                 rec.note              = note
+                rec.source            = 'manual'
                 rec.save()
             else:
                 Attendance.objects.create(
                     student=student, class_instance=session,
-                    date=session.date, attendance_status=status, note=note,
+                    date=session.date, attendance_status=status, note=note, source='manual',
                 )
         messages.success(request, "Attendance saved.")
         return redirect('tutor_classroom_detail', pk=pk)
@@ -632,11 +668,12 @@ def take_attendance(request, class_pk):
                 rec                   = existing[student.pk]
                 rec.attendance_status = status
                 rec.note              = note
+                rec.source            = 'manual'
                 rec.save()
             else:
                 Attendance.objects.create(
                     student=student, class_instance=cls,
-                    date=cls.date, attendance_status=status, note=note,
+                    date=cls.date, attendance_status=status, note=note, source='manual',
                 )
         messages.success(request, "Attendance saved.")
         return redirect('tutor_class_detail', pk=class_pk)
@@ -1598,7 +1635,6 @@ def tutor_topic_delete(request, course_pk, pk):
 
 
 
-    from django.contrib.auth import update_session_auth_hash
 
 @login_required
 def tutor_change_password(request):

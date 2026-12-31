@@ -1,0 +1,24 @@
+{% extends "core/tutor_base.html" %}
+{% block title %}Check session date{% endblock %}
+{% block content %}
+<div style="max-width:640px;margin:32px auto;padding:0 16px;">
+  <h1>Wait — check this session</h1>
+  {% for warning in warnings %}
+    <p style="background:#451a1a;border:1px solid #7f1d1d;color:#fecaca;
+              padding:14px 16px;border-radius:10px;">{{ warning }}</p>
+  {% endfor %}
+  <p>Go back and fix the date, or continue if this is intentional.
+     Continuing auto-submits attendance for the date you entered.</p>
+  <form method="post" action="">
+    {% csrf_token %}
+    {% for name, values in posted_fields %}
+      {% for value in values %}
+        <input type="hidden" name="{{ name }}" value="{{ value }}">
+      {% endfor %}
+    {% endfor %}
+    <input type="hidden" name="confirm_autosubmit" value="1">
+    <button type="submit" class="btn btn-primary">Continue anyway</button>
+    <a href="javascript:history.back()" class="btn btn-secondary">Go back and fix</a>
+  </form>
+</div>
+{% endblock %}

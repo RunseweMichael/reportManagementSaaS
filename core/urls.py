@@ -2,6 +2,7 @@ from django.urls import path
 from django.contrib.auth import views as auth_views
 from .forms import CustomPasswordResetForm
 from . import views
+from . import checkin as checkin_views
 
 urlpatterns = [
     # ── Auth ──────────────────────────────────────────────────────────────────
@@ -144,6 +145,11 @@ urlpatterns = [
     path('students/<int:pk>/mark_completed/', views.admin_student_mark_completed, name='admin_student_mark_completed'),
     path('students/<int:pk>/reactivate/', views.admin_student_reactivate, name='admin_student_reactivate'),
 
+    path('tutor/classrooms/<int:pk>/qr/', checkin_views.tutor_classroom_qr, name='tutor_classroom_qr'),
+    path('tutor/classrooms/<int:pk>/qr/rotate/', checkin_views.tutor_classroom_rotate_code, name='tutor_classroom_rotate_code'),
+
+# ── QR attendance (public student check-in, no login) ────────────────────
+path('checkin/<str:join_code>/', checkin_views.public_checkin, name='public_checkin'),
 
     # forgot password reset
     path(

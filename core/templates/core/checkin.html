@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attendance check-in — {{ classroom.name }}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 24px 16px;
+         background: #0f1115; color: #f3f4f6; }
+  .card { max-width: 420px; margin: 0 auto; background: #171a21;
+          border: 1px solid #262b36; border-radius: 16px; padding: 28px 24px; }
+  h1 { font-size: 1.35rem; margin: 0 0 4px; }
+  .sub { color: #9ca3af; margin: 0 0 24px; }
+  label { display: block; font-size: .9rem; color: #d1d5db; margin: 16px 0 6px; }
+  input { width: 100%; padding: 14px; font-size: 1.05rem; border-radius: 10px;
+          border: 1px solid #374151; background: #0f1115; color: #f3f4f6; }
+  button { width: 100%; padding: 15px; margin-top: 22px; font-size: 1.05rem;
+           font-weight: 600; border: 0; border-radius: 10px;
+           background: #a3e635; color: #111827; cursor: pointer; }
+  .error { background: #451a1a; border: 1px solid #7f1d1d; color: #fecaca;
+           padding: 12px 14px; border-radius: 10px; margin-bottom: 8px; }
+  .success { text-align: center; padding: 12px 0 4px; }
+  .tick { font-size: 3rem; line-height: 1; color: #a3e635; }
+  .success .name { font-size: 1.25rem; font-weight: 700; margin: 12px 0 4px; }
+  .success .meta { color: #9ca3af; }
+  .linkbtn { background: none; color: #9ca3af; font-weight: 400;
+             font-size: .9rem; margin-top: 14px; text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>{{ classroom.name }}</h1>
+  <p class="sub">{{ classroom.course.name }} · Attendance check-in</p>
+
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+  {% if success %}
+    <div class="success">
+      <div class="tick">✓</div>
+      <div class="name">{{ success.student.name }}</div>
+      <div class="meta">
+        {% if success.already %}Already checked in{% else %}Checked in{% endif %}
+        · {{ success.checkin.checked_at|date:"g:i a" }}
+      </div>
+      <div class="meta">Show this screen to your tutor if asked.</div>
+    </div>
+  {% elif remembered and not error %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="confirm_remembered">
+      <button type="submit">Mark present as {{ remembered.name }}</button>
+    </form>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="forget">
+      <button type="submit" class="linkbtn">Not {{ remembered.name }}? Use a different name</button>
+    </form>
+  {% else %}
+    <form method="post">
+      {% csrf_token %}
+      <label for="surname">Surname</label>
+      <input id="surname" name="surname" autocomplete="family-name" required>
+      <label for="phone">Phone number (or last 4 digits)</label>
+      <input id="phone" name="phone" inputmode="tel" autocomplete="tel" required>
+      <button type="submit">Mark me present</button>
+    </form>
+  {% endif %}
+</div>
+</body>
+</html>

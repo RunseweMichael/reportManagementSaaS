@@ -492,6 +492,14 @@
     >
       + Post Session
     </a>
+    <a
+  href="{% url 'tutor_classroom_qr' classroom.pk %}"
+  class="btn btn-secondary"
+  target="_blank"
+  rel="noopener"
+>
+  Attendance QR
+</a>
   {% endif %}
 
   {% if classroom.status == 'active' %}
@@ -527,6 +535,25 @@
 
   </div>
 
+
+
+  {% if unclaimed_checkin_days %}
+<div style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.45);
+            border-radius:12px;padding:14px 16px;margin-bottom:20px;">
+  <strong>Unclaimed QR check-ins</strong> — post a session for the date
+  to submit that day's attendance automatically:
+  <ul style="margin:8px 0 0;padding-left:18px;">
+    {% for day in unclaimed_checkin_days %}
+    <li>
+      {{ day.date|date:"D d M Y" }} — {{ day.count }} check-in{{ day.count|pluralize }}
+      · <a href="{% url 'tutor_classroom_session_create' classroom.pk %}?date={{ day.date|date:'Y-m-d' }}">
+          Create session for this date
+        </a>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
 
   <!-- ── Statistics ───────────────────────────────────── -->
 
